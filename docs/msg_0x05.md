@@ -370,6 +370,20 @@ while EXIF follows message 0x28.
 
 ---
 
+### Wide-end aperture selection depends on the second focal word
+
+A native-MF emulator declared a synthetic 75–200 mm f/1–5 zoom, with constant f/5 live maximum descriptors and zero iris shift. At the second selector position, the two live focal words were varied independently while the capture focal pair and synthetic zoom position were held constant:
+
+| `pl[24..25]` (mm) | `pl[26..27]` (mm) | Wide-end aperture expansion |
+| --- | --- | --- |
+| 75 | 75 | Yes |
+| 75 | 85 | No |
+| 85 | 75 | Yes |
+
+Matching the second word to the rated wide endpoint was sufficient under these conditions; matching only the first was not. Moving the declared wide endpoint below the actual reported focal range avoided the expansion in subsequent tests. Exact equality versus a near-endpoint threshold remains unknown. The source of EXIF focal length was not isolated in these tests.
+
+**POSSIBLE** (one body, Sony A6000, configured emulator replies and camera UI observations). Source: [Ukiyo Stage 6 experiments](https://github.com/VitoGrab/Ukiyo-E-mount/blob/cb250ea781464a21238518ce9b597051d73fe2b6/docs/STAGE6_MANUAL_ZOOM.md), variants 7–9.
+
 ## Open questions
 
 - `pl[5..6]`, `pl[19]`, `pl[61]`: how the body reads them is known, but not what they mean.

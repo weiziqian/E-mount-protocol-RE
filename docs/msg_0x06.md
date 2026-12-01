@@ -368,6 +368,14 @@ autofocuses correctly, so the field is **not required for autofocus**.
   1488–1584 count travel span. It sends one reply (`1C`, `1D` or `1F`) with its byte always 0.
 - **Viltrox** — the EF adapters report nothing in `pl[20..21]` and send `pl[0] = 0`.
 
+## Zoom position in image metadata
+
+A native-MF emulator varied the two putative zoom position words together: `pl[11..12]` was set to a synthetic normalized position from `0x0000` to `0x4000`, and `pl[4..5]` to that value plus `0x1000`. ExifTool reported Sony LensZoomPosition of 0%, 25% and 100% at the corresponding positions of an emulated 80–200 mm zoom. Live and capture focal words were kept consistent.
+
+The result supports a zoom-position interpretation but does not isolate the individual words or establish the scaling of real mechanical encoders. No live focal-length overlay appeared, including in additional motion/status, timing and lens-ID probes; a native E PZ 18–105mm F4 G OSS did show the overlay even during simultaneous aperture changes.
+
+**POSSIBLE** (one body, Sony A6000, emulator and EXIF observations). Source: [Ukiyo Stage 6 experiments](https://github.com/VitoGrab/Ukiyo-E-mount/blob/cb250ea781464a21238518ce9b597051d73fe2b6/docs/STAGE6_MANUAL_ZOOM.md).
+
 ## Open questions
 
 - Who reads the per-AF-sample interpolations of `pl[2..3]` and `pl[20..21]`, if

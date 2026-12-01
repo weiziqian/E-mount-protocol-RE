@@ -79,6 +79,12 @@ capability check", but 0x51 is never sent to a third-party lens ID, so third-par
 
 Between captures, the body's aperture travels in [message 0x03](msg_0x03.md#where-the-body-takes-the-aperture-pair-from).
 
+## Capture requests and extended AV range
+
+A native-MF lens emulator received this message with the selected aperture during captures at f/4, f/8, f/11, f/16, f/32 and f/64 in M mode. A separate intentionally extended AV declaration (`0x0F00–0x1E00`) yielded displayed f/1–90, but values `0x0FAB` and `0x1E00` were observed in both 0x03 and 0x1B, with captures at each. The declared lower endpoint `0x0F00` was not reached. These were emulated aperture values, not measured iris positions. Some later exposures had no logged 0x1B event; bounded diagnostics cannot establish its absence on the wire.
+
+**POSSIBLE** (one body, Sony A6000). Source: [Ukiyo Stage 6 experiments](https://github.com/VitoGrab/Ukiyo-E-mount/blob/cb250ea781464a21238518ce9b597051d73fe2b6/docs/STAGE6_MANUAL_ZOOM.md).
+
 ## Open questions
 
 - **`pl[5..6]` of the response.** Read as a 12-bit value; what it measures is UNKNOWN, as in 0x05.

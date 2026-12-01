@@ -98,10 +98,16 @@ sessions. The mechanism is UNKNOWN.
 
 - **Sony a9 II** sends 0x16 at power-off. It has also been seen mid-session, on a run where the body
   abandoned the session and cut power.
-- **Sony A6000**: not observed. The available traffic covers initialisation and idle only.
+- **Sony A6000**: observed during power-save sleep with a native-MF emulator (see above).
 - **Yongnuo** answers with the fixed 1-byte frame above.
 - **TECHART LM-EA9** echoes the request, switches its UART off and drives an internal pin (PA23).
   How that pin brings `RXD` low on the adapter's board is not established.
+
+## A6000 short wake
+
+A native-MF emulator received 0x16 during power-save sleep and subsequently completed short wake sessions with lens TX driven low during suspension and UART restored at the previously negotiated 1.5 Mbaud. Later diagnostics recorded successful short wakes without retries or cold reinitialization. This supports the short-wake mechanism on the A6000 generation as well. Whether earlier camera firmware revisions support this sequence is untested; it does not establish that TX low alone is sufficient or that standby current is eliminated.
+
+**POSSIBLE** (one body, emulator diagnostics). Source: [Ukiyo Stage 6 experiments](https://github.com/VitoGrab/Ukiyo-E-mount/blob/cb250ea781464a21238518ce9b597051d73fe2b6/docs/STAGE6_MANUAL_ZOOM.md).
 
 ## Open questions
 
@@ -109,7 +115,6 @@ sessions. The mechanism is UNKNOWN.
   looks like a standby the camera may resume from and `0xc06` like the later move to fully off.
   PROBABLE at best.
 - What the lens is expected to do on `pl[0]` bit 1, if anything.
-- Whether A6000-generation bodies use this message at all.
 
 There is a report of a body sending 0x16 after 0x1D/0x20. [0x1D](msg_0x1D.md) and
 [0x20](msg_0x20.md) are almost certainly frame *lengths* of message 0x03, not message IDs. In the

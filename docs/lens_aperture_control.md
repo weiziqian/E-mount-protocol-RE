@@ -74,6 +74,14 @@ and bits 2–5 are cleared. A model configuration flag can apply the same mask t
 **CERTAIN on the A7 IV firmware.** So a third-party lens can use both the absolute and the
 relative report.
 
+## Absolute report — negative experiments
+
+A native-MF emulator tested the manual-aperture support and mechanical-ring declaration flags in 0x08 together with absolute values in 0x05 `pl[17..18]` and validity bit 0 of `pl[19]`. Phase-gated reports of an emulated f/4.5 during the observed 0x03 `pl[7] = 0x18` phase did not override the body-selected FNumber in EXIF. Continuous reports at f/4.5 and in-range f/8 also failed to change the observed playback aperture.
+
+This is not proof that the A6000 cannot support manual aperture reporting. The published A6000 0x08 request has `pl[1]` bit 7 clear; these tests did not independently isolate the body-side capability bit. No independently captured outgoing status frames or body-side decoding traces were available.
+
+**POSSIBLE** (one body, Sony A6000). Source: [Ukiyo Stage 6 experiments](https://github.com/VitoGrab/Ukiyo-E-mount/blob/cb250ea781464a21238518ce9b597051d73fe2b6/docs/STAGE6_MANUAL_ZOOM.md).
+
 ## 3. Open questions
 
 - What the main processor does with events `0x12000006` and `0x12000007`: whether it changes the
