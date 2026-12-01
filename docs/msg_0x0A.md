@@ -149,6 +149,18 @@ Yongnuo also has a third mode for `pl[0..1] = 40 00`. No body has been seen send
 - **Yongnuo** — echoes, and also reads the request: `pl[0..1]` for the message 0x05 length and the
   session mode, `pl[8]` for the message 0x06 length.
 
+## Long status form on earlier bodies
+
+Two sessions with a native-MF lens emulator produced the initial request payload:
+
+```
+FF FF 03 00 00 00 00 00 3F 00 00 00 00 00 00 00
+```
+
+The emulator selected a 117-byte 0x05 frame in both sessions. This differs from the earlier A6000 observations using `FF 7F` and 105 bytes; the long form is therefore not restricted to newer bodies. Passive confirmation of the outgoing frame and body consumption of individual fields remains desirable.
+
+**POSSIBLE** (one body, Sony A6000, emulator receive diagnostics). Source: [Ukiyo Stage 6 experiments](https://github.com/VitoGrab/Ukiyo-E-mount/blob/cb250ea781464a21238518ce9b597051d73fe2b6/docs/STAGE6_MANUAL_ZOOM.md), variants 16–17.
+
 ## Open questions
 
 - Whether any body sends `7f` in `pl[8]`; the A7 IV does not.

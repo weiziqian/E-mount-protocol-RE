@@ -168,11 +168,19 @@ SEL55210 @210, with `pl[80]` already set from the lookup.
 - **Yongnuo** — treats `0x2F` as a row-index-select instruction with two operand bytes, and
   derives message 0x05's `pl[80]` locally instead of echoing the body.
 
+## Aperture dial and intermediate drive values
+
+In M mode with 1/3 EV steps, a native-MF lens emulator received equal aperture words in `pl[3..4]` and `pl[5..6]` after initialization. Dial changes were observed without half-press. Settled values followed the 1/3 EV grid `0x1000 + floor(n * 256 / 3)`; intermediate drive values commonly advanced by `0x20` at about 40 ms intervals. Thus not every received value represents a deliberate dial selection.
+
+The flags byte `pl[7]` changed from `0x1C` to `0x18` on half-press as well as full press, returning to `0x1C` afterwards. The change is not by itself a shutter-open indication.
+
+**POSSIBLE** (one body, Sony A6000, emulator receive diagnostics). Source: [Ukiyo Stage 6 experiments](https://github.com/VitoGrab/Ukiyo-E-mount/blob/cb250ea781464a21238518ce9b597051d73fe2b6/docs/STAGE6_MANUAL_ZOOM.md).
+
 ## Open questions
 
 - `pl[0..1]`: body-side value, purpose UNKNOWN.
 - `pl[7]` bits 2–4, and why bit 7 clears and bit 3 sets after the first frame. UNKNOWN.
-- Which exposure state updates `pl[5..6]`, and whether the live field follows the user's aperture setting in stills live view.
+- Which exposure state updates `pl[5..6]`, and how the aperture pair behaves in automatic exposure modes.
 - `pl[12]`, `pl[15]`: two-valued fields, meaning UNKNOWN.
 - `pl[2]`, `pl[8..9]`, `pl[13..14]`, `pl[16..19]`: not yet assigned a meaning.
 - How the body chooses which rows to request.

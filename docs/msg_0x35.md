@@ -104,6 +104,12 @@ F0 30 00 02 00 35 | 42 01 00 7F 21 02 26 02 FF 00 00 B0 C8 46 43 2E 0D 20 42 46 
 | Viltrox EF adapters | No |
 | TECHART LM-EA9 (stock) | No; it stores the frame above unchanged |
 
+## Capture aperture override — negative result
+
+A native-MF emulator prepared nonzero `pl[9..10]` values corresponding to f/5 and f/4.5 in separate capture-reply probes, while the body-selected aperture was f/9. Both resulting images retained f/9 in EXIF. The same probe mechanism applied to 0x28 and 0x35, with capture requests including 0x35. The field alone was therefore insufficient to override recorded FNumber in this configuration. The diagnostics count prepared replies, not confirmed body-side interpretation of the field.
+
+**POSSIBLE** (one body, Sony A6000). Source: [Ukiyo Stage 6 experiments](https://github.com/VitoGrab/Ukiyo-E-mount/blob/cb250ea781464a21238518ce9b597051d73fe2b6/docs/STAGE6_MANUAL_ZOOM.md).
+
 ## Open questions
 
 - The three flags in `pl[8]`, and the value the body keeps at `pl[29..30]`.

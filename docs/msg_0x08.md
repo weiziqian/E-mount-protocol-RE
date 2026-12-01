@@ -313,6 +313,14 @@ aperture range `pl[0..3]`.
 - **Viltrox** — the EF adapters sit with the LM-EA9 at 10–11 %.
 - **TTArtisan / Meike** — corroborating 0x08 blocks exist for these vendors.
 
+## Rated aperture versus selectable limits
+
+In a native-MF emulator with synthetic zoom optics, changing only the static maximum AV in reply `pl[0..1]` from `0x14AA` to `0x1000` made intermediate f/1–5 dial positions accessible, despite unchanged f/5 live maximum descriptors. Changing the tele rated BCD aperture in `pl[21]` from f/5 to f/2.8 changed the reported limit at tested non-wide positions, without observed interpolation. EXIF MaxApertureValue and SonyMaxApertureValue could disagree.
+
+The wide-end selection also depends on the second live focal word (see [0x05](msg_0x05.md#wide-end-aperture-selection-depends-on-the-second-focal-word)). Varying the live maximum descriptor bytes in 0x05 alone or with the low 12 bits of 0x08 `pl[25..26]` set to `0x300` did not impose the intended dynamic dial limit. This does not resolve the iris-shift field's units or semantics.
+
+**POSSIBLE** (one body, Sony A6000, controlled emulation experiments). Source: [Ukiyo Stage 6 experiments](https://github.com/VitoGrab/Ukiyo-E-mount/blob/cb250ea781464a21238518ce9b597051d73fe2b6/docs/STAGE6_MANUAL_ZOOM.md).
+
 ## Open questions
 
 - What the descriptor is *for*. The hardware test rules out off-axis PDAF correction, and the
