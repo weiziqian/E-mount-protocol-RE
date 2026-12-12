@@ -16,7 +16,8 @@ focus-drive status. The lens's replies to focus instructions follow it in the sa
   instructions and to queries. They are separate messages, not part of 0x06. See
   [Messages that follow 0x06](#messages-that-follow-0x06-in-the-same-frame).
 
-Only the 39-byte payload has ever been observed on the wire.
+Only the 39-byte 0x06 itself has ever been observed on the wire. With reply messages after it, the
+payload grows to 41 or 43 bytes (Sony SELP1650 on an A6000).
 
 `pl` is the payload: `pl[n]` is payload byte `n`, i.e. absolute frame offset `n + 6`. Ranges
 `pl[a..b]` are inclusive of both ends: `pl[a]` through `pl[b]`, length `b - a + 1`.
@@ -40,17 +41,17 @@ masks those bytes in every received 0x06 before anything reads them
 | **`pl[1]`** | **Direction of travel**: `0x02` toward higher position values, `0x04` toward lower, `0x00` not moving. Same in Yongnuo and TTArtisan firmware. **Bit 0:** the A7 IV waits for it after sending [message 0x29](#bit-7-and-messages-0x29--0x2a), as it waits for `pl[0]` bit 7 after 0x2A. **Third-party:** only bits 1–2 are kept, so bit 0 has no effect. | Direction **CERTAIN** in two vendors' firmware, PROBABLE as protocol; bit 0 use **CERTAIN on the A7 IV firmware**, meaning UNKNOWN |
 | `pl[2..3]` | **The position the body works from**, in the units of the travel limits `pl[7..8]`/`pl[9..10]`. **Body:** its current focus position, refreshed every frame; 13 unchanged frames end a body-run Drive; on devices without the [in-frame trace](#pl3238-the-in-frame-position-trace), the AF evaluation's per-frame position. **What to send:** [below](#pl23-what-to-send). | Units **CERTAIN**; body use **CERTAIN on the a7S III firmware** |
 | `pl[4]` | `00` on primes (SEL5518Z, Yongnuo) and adapters; `d0` / `a1` SEL55210 @55 / @210 mm, `05` SEL2870 @70 mm, `07` SELP1650. Equal to `pl[11]` on every lens but the SELP1650 (`22`). **Third-party: zeroed — no effect.** | **UNKNOWN** |
-| `pl[5]` | `10` on primes; `11` / `4c` SEL55210 @55 / @210 mm, `4f` SEL2870, `10` SELP1650; `00` on the Viltrox. Equal to `pl[12] + 0x10` on every Sony lens — an addition, not a bit set (`3c` → `4c`). Read as u16, `pl[4..5] = pl[11..12] + 0x1000` covers both rules except the SELP1650's `pl[4]`; no carry into `pl[5]` has been observed, so the u16 reading is untested. **Body:** reads `pl[4..5]` as **one u16**. In one body mode a change of more than 256 raises its "zoom moving" flag, with the direction; in the other mode that flag follows 0x05's focal length instead. Separately, it marks `pl[4..5]` stable after 16 unchanged frames. This supports the u16 reading and a zoom position. **Third-party: zeroed — no effect**, so the zoom-moving flag never comes from 0x06. | **UNKNOWN**; u16 read **CERTAIN on the a7S III firmware** |
+| `pl[5]` | `10` on primes; `11` / `4c` SEL55210 @55 / @210 mm, `4f` SEL2870, `10` SELP1650; `00` on the Viltrox. Equal to `pl[12] + 0x10` on every Sony lens — an addition, not a bit set (`3c` → `4c`). Read as u16, `pl[4..5] = pl[11..12] + 0x1000` covers both rules except the SELP1650's `pl[4]`; no carry into `pl[5]` has been observed, so the u16 reading is untested. **Body:** reads `pl[4..5]` as **one u16**. In one body mode a change of more than 256 raises its "zoom moving" flag, with the direction; in the other mode that flag follows 0x05's focal length instead. Separately, it marks `pl[4..5]` stable after 16 unchanged frames. This supports the u16 reading and a zoom position. **Third-party: zeroed — no effect**, so the zoom-moving flag never comes from 0x06. **On the wire, `pl[4..5]` is the raw zoom position**: on the SELP1650 it runs from 4089 at the wide stop to 7428–7429 at the tele stop, changes only while the lens zooms, and the focal length in 0x05 rises monotonically with it ([power zoom](power_zoom.md#2-where-the-zoom-is-0x06-and-0x05)) | Zoom position **CERTAIN on the wire** (SELP1650); u16 read **CERTAIN on the a7S III firmware** |
 | `pl[6]` | `0x10` on every Sony native and every adapter observed. The SELP1650 adds a 2-bit counter in bits 5–6 that steps every frame (`10 30 50 70`). In the NEX-7 captures the Voigtländer 15 mm sends `0x10` only while its ring turns and `0x00` at rest, and the Loxia 21 sends `0x00`. **Body:** bit 4 = **this frame's position is valid**. For devices without the in-frame trace, a frame with it clear gets its neighbours' average position, and an adapter's in-frame interpolation needs it set three frames running. Not consulted on the trace path. **Third-party:** only bit 4 is kept; the other bits, including the SELP1650's counter, have no effect. | **UNKNOWN**; body use **CERTAIN on the a7S III firmware** |
 | **`pl[7..8]`** | **u16 LE lower focus travel limit** **Body:** treated as 0 for adapters. | **CERTAIN** on the LM-EA9; PROBABLE generally |
 | **`pl[9..10]`** | **u16 LE upper focus travel limit** | as above |
-| `pl[11..12]` | u16 LE. 0 on primes; on zooms it grows with focal length — SEL55210 464 @55 mm, 15521 @210 mm; SEL2870 16133 @70 mm (tele end); SELP1650 34. **Body:** interpolated onto each AF sample record together with `pl[2..3]`. | **UNKNOWN**; zoom position **POSSIBLE** |
+| `pl[11..12]` | u16 LE. 0 on primes; on zooms it grows with focal length — SEL55210 464 @55 mm, 15521 @210 mm; SEL2870 16133 @70 mm (tele end); SELP1650 34. **Body:** interpolated onto each AF sample record together with `pl[2..3]`. **On the wire it is the normalised zoom position**: on the SELP1650, `0` at the wide end and `16384` (`0x4000`) at the tele end, linear in `pl[4..5]` and clamped, `pl[11..12] = (pl[4..5] − 4094) × 16384 / 3327` to within a count at every rest point ([power zoom](power_zoom.md#2-where-the-zoom-is-0x06-and-0x05)) | Normalised zoom position **CERTAIN on the wire** (SELP1650), **PROBABLE** in general |
 | `pl[13..14]` | u16 LE [defocus scale](autofocus.md#26-the-defocus-unit): Move mode 6 multiplies its operand by it. That it measures position counts per defocus unit at the current aperture is inferred from Yongnuo's per-aperture table. | Use by mode 6 **CERTAIN**; what it measures **PROBABLE** |
 | `pl[15..19]` | SELP1650 `14 47 47 eb 08`. **Third-party: `pl[16..19]` zeroed — no effect.** `pl[15]` is kept. | **UNKNOWN** |
 | `pl[20..21]` | **Focus position NOW** — the current, un-forecast position. Cheaper EF-mount adapters report nothing here; native E-mount lenses do. **Body:** the final point of the in-frame trace. On the trace path these points are the AF evaluation's positions. | **CERTAIN**; body use **CERTAIN on the a7S III firmware** |
 | `pl[22]` | `00` on the SELP1650. **Third-party: zeroed — no effect.** | **UNKNOWN** |
 | `pl[23]` | Bit 6 (`0x40`) flips once per body cycle: on the frame where [message 0x03](msg_0x03.md) `pl[11]` returns to 0, or every second frame when the cycle length `pl[10]` is 1. Other bits zero. | Flip rule **PROBABLE**; meaning **UNKNOWN** |
-| **`pl[25]`** | **Focus-drive status.** On the LM-EA9, stepped by the command state machines: `0x10` command accepted → `0x20` first stage done → `0x30` both stages done → `0x00` cleared when the machine goes idle. Zero in every idle observation, which is consistent — none contains a focus drive. **Body:** reads bits 4–6 only and takes phase 3 (`0x30`) as "Scan finished" ([autofocus](autofocus.md#how-the-body-reads-pl25)). **Third-party:** `& 0x73`, bits 3 and 7 cleared; the phase bits are untouched. | **CERTAIN** on the LM-EA9; meaning on other devices UNKNOWN; body reading **CERTAIN on the a7S III firmware** |
+| **`pl[25]`** | **Focus-drive status.** On the LM-EA9, stepped by the command state machines: `0x10` command accepted → `0x20` first stage done → `0x30` both stages done → `0x00` cleared when the machine goes idle. Zero in every idle observation. **A Sony SELP1650 steps through the same `0x10` → `0x20` → `0x30` → `0x00` during every Scan** ([below](#the-status-byte-pl25)). **Body:** reads bits 4–6 only and takes phase 3 (`0x30`) as "Scan finished" ([autofocus](autofocus.md#how-the-body-reads-pl25)). **Third-party:** `& 0x73`, bits 3 and 7 cleared; the phase bits are untouched. | **CERTAIN** on the LM-EA9; **CERTAIN on the wire** on the SELP1650; body reading **CERTAIN on the a7S III firmware** |
 | `pl[26..27]` | u16 LE. Lens- and focal-length-dependent; no observation shows it changing with focus. See below. **Third-party: zeroed — no effect.** | Meaning **UNKNOWN** |
 | `pl[28..31]` | **Third-party: zeroed — no effect.** | **UNKNOWN** |
 | `pl[32..38]` | **The position trace within the previous frame.** Yongnuo latches the position at frame sync (`L0`) and samples it again at every eighth of the frame period (`L1`..`L7`); the next sync gives `L8`. `pl[32+k] = L(k+1) − L(k+2)` — **older minus newer**, one eighth of a frame each, newest last. Varies frame to frame on the SELP1650 (`66 7f 7f 7f 7f 7f 7b` → zeros); zero on all adapters. **Body:** rebuilds eight in-frame points from it, ending at `pl[20..21]`, and uses them as the AF evaluation's positions when 0x08 `pl[9]` low nibble is 4. See [the trace](#pl3238-the-in-frame-position-trace). | **CERTAIN** on Yongnuo; PROBABLE that Sony's identical-shaped field is the same thing; body reading **CERTAIN on the a7S III firmware** |
@@ -156,7 +157,7 @@ from the same ID space, so the "operation code" seen here is simply that message
 
 | Message | Length, ID included | Content |
 | --- | --- | --- |
-| `0x1C` Stop, `0x1D` Move, `0x1E`, `0x1F` Scan | 2 | ID + one byte |
+| `0x1C` Stop, `0x1D` Move, `0x1E` Zoom, `0x1F` Scan | 2 | ID + one byte |
 | `0x22`, `0x2E` | 3 | ID + u16, the answer to a query |
 | `0x3C` Drive | 4 | ID + three bytes |
 
@@ -191,10 +192,11 @@ Two independent implementations writing the same offset from a status/event sour
 **phase 3 fires the AF layer's Scan-completion callback**; the `1F` reply message does not. Details are
 in [autofocus — how the body reads `pl[25]`](autofocus.md#how-the-body-reads-pl25). **CERTAIN on the a7S III firmware.**
 
-**Why nothing on the wire shows this:** every 0x06 frame observed is 48 bytes with `pl[25] = 0` and nothing after it,
-because the observations are init plus idle — no focus drive ever happens in them. **A 0x06 with a
-non-zero `pl[25]`, or a reply message after it, is a specific, cheap thing to look for in any future AF
-observation**, and would confirm this whole section on the wire.
+**Now seen on the wire.** A Sony SELP1650 on an A6000, through 15 AF searches, steps `pl[25]`
+`0x10` → `0x20` → `0x30` → `0x00` for every Scan, and sends reply messages after 0x06: `1C 01`,
+`1D 00`, `1E 00`, and six times `1C 01 1E 00` together, making 0x06 frames of 50 and 52 bytes. It never
+sent `1F 00`. Details: [autofocus §4.2 and §4.3](autofocus.md#on-the-wire-a-sony-selp1650-on-an-a6000).
+**CERTAIN on the wire.**
 
 ---
 
@@ -378,8 +380,8 @@ autofocuses correctly, so the field is **not required for autofocus**.
 - `pl[0]` bits 0–2, 5 and 6.
 - What messages 0x29 and 0x2A ask the lens to do.
 - What the byte in each 2-byte reply means, beyond `0x1C`'s `01`.
-- `pl[25]`'s meaning on devices other than the LM-EA9.
-- `pl[4]`, `pl[5]`, `pl[6]` and `pl[11..12]`, and whether `pl[4..5]` is one u16.
+- `pl[6]`, and how the raw zoom position `pl[4..5]` maps to `pl[11..12]` on lenses other than the
+  SELP1650.
 - What `pl[26..27]` is, and whether it varies with focus on an AF lens.
 - Which bodies send message 0x0A `pl[8] = 7f`, and what `pl[39..83]` of the 93-byte form carries on
   a lens that fills it.

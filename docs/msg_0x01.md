@@ -53,6 +53,7 @@ Body offers grow with generation:
 | --- | --- | --- |
 | Sony NEX-7 | `ff ff ff ff ff ff ff 01` | `0x39` |
 | Sony A6000 | `ff ff ff ff ff ff ff 1f` | `0x3d` |
+| Sony A6000, a second unit (firmware version not recorded) | `ff ff ff ff ff ff ff 7f` | `0x3f` |
 | Sony A7 IV (firmware) | `ff ff ff ff ff ff ff ff ff ef ff ff` then zeros | `0x60`, all except `0x4D` |
 
 The A7 IV has a second, reduced mask offering only `01 07 0C 14 15`; when it is used is UNKNOWN.
@@ -78,7 +79,9 @@ groups cleanly, which makes this message a usable native/adapter discriminator.
 - **Yongnuo** — the YN35 and 50F1.8S assert the largest set seen, 42 IDs, above both Sony natives
   measured. The 50 DF's builder also sets bit 63 (ID `0x40`), which its stored template lacks and
   which it has no handler for.
-- **Sony** — the two natives measured differ from each other only in the last byte.
+- **Sony** — the two natives measured differ in two bits. Byte 3 bit 5, ID `0x1E`, is set only on
+  the SELP1650: the [power zoom](power_zoom.md) record, which the SEL55210 (no power zoom) lacks.
+  Byte 7 bit 3, ID `0x3C` (Drive), is set only on the SEL55210.
 - **Viltrox** — the EF adapter asserts 30 IDs and sits with the adapters on both discriminator
   bytes.
 
