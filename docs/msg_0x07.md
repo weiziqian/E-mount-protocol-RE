@@ -22,7 +22,7 @@ A7 IV firmware; meaning UNKNOWN. The lens reply is 34 bytes.
 | `pl[6]` | **BCD firmware version on the TECHART LM-EA9** (`0x18` = 1.8) | CERTAIN for the LM-EA9 |
 | `pl[8]` | `0xA0` on **every** device measured | CERTAIN constant, meaning UNKNOWN |
 | **`pl[9..10]`** | **u16 LE Sony lens ID.** Its range decides how far the body trusts the rest of the init data: [lens ID](lens_id.md) | **CERTAIN** |
-| **`pl[19..20]`, `pl[21..22]`** | **Two u16 LE, an upper and a lower bound.** The A7 IV interpolates between them, on a curve picked by their ratio, and sends the result as an operand of the focus record `0x1E` ([below](#pl1922-the-operands-of-focus-record-0x1e)). Both zero, or upper ≤ lower: no `0x1E`. Yongnuo sends zeros | **CERTAIN** on the A7 IV firmware; meaning of the bounds UNKNOWN |
+| **`pl[19..20]`, `pl[21..22]`** | **Two u16 LE, an upper and a lower bound: the power-zoom speed range.** The A7 IV interpolates between them, on a curve picked by their ratio, and sends the result as the speed operand of the **zoom** record `0x1E` ([below](#pl1922-the-operands-of-zoom-record-0x1e)). Both zero, or upper ≤ lower: no `0x1E`. SELP1650: `0x17AC` / `0x02BC`. Yongnuo sends zeros | Body use **CERTAIN** on the A7 IV firmware; speed range **CERTAIN on the wire** (SELP1650) |
 | `pl[25]`, `pl[26..27]`, `pl[28]` | Bit fields the A7 IV reads (`pl[28]` bit 0 feeds its [message 0x0B](msg_0x0B.md) request) | UNKNOWN |
 | `pl[15..18]` | `60 92 86 5e` on the LM-EA9, on a third-party native, and on both Yongnuo lenses | **Protocol constant** — CERTAIN |
 
@@ -59,17 +59,24 @@ main processor; nothing on the lens-control side branches on it. The values `0x0
 take special paths in the A7 IV's session state machine. CERTAIN on the A7 IV firmware. Which
 features the higher grades unlock is UNKNOWN.
 
-## `pl[19..22]`: the operands of focus record 0x1E
+## `pl[19..22]`: the operands of zoom record 0x1E
 
 The A7 IV reads `pl[19..20]` as an upper bound and `pl[21..22]` as a lower one (`0x94cb46`). When the
-lower is below the upper, it maps an AF-side value onto that range: their ratio picks one of eight
-curves (2, 6, 12 … 384), and the result is lower + (upper − lower) × curve. That result becomes the
-second operand of a `0x04` focus record `0x1E` (`1E u16 u16`). If the bounds are both zero, or the
-lower is not below the upper, no `0x1E` follows. CERTAIN on the A7 IV firmware. What the bounds
-measure is UNKNOWN.
+lower is below the upper, it maps a value onto that range: their ratio picks one of eight curves
+(2, 6, 12 … 384), and the result is lower + (upper − lower) × curve. That result becomes the second
+operand of a `0x04` record `0x1E` (`1E u16 u16`). If the bounds are both zero, or the lower is not
+below the upper, no `0x1E` follows. CERTAIN on the A7 IV firmware.
+
+**`0x1E` drives the power zoom, not focus**, and the bounds are its **speed range**. On the wire,
+a Sony A6000 zooming a SELP1650 sends `1E FF FF BC 02` (toward tele) and `1E 00 00 B9 05` (toward
+wide), and `1E 00 00 00 00` to stop. The SELP1650 declares upper `0x17AC` = 6060 and lower
+`0x02BC` = 700; the A6000's speeds 700 and 1465 lie inside, and 700 is the lower bound itself. A
+non-Sony body sending 6060, the upper bound, gets the SELP1650's full zoom speed. CERTAIN on the
+wire. See [power zoom](power_zoom.md).
 
 Like every `0x04` record, `0x1E` is sent only if declared in [0x01](msg_0x01.md). A lens that
-declares it and fills these bounds must handle the record. Yongnuo sends zeros.
+declares it and fills these bounds must handle the record. The SELP1650 declares it; the SEL55210,
+which has no power zoom, does not. Yongnuo sends zeros.
 
 ## Lens IDs observed
 

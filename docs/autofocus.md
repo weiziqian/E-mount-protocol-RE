@@ -70,10 +70,10 @@ skip exactly 13 bytes to reach the records.
 | Field | Meaning | Confidence |
 | --- | --- | --- |
 | `pl[0..5]` | Prefix `0x00 0x00 0x19` then `pl[3]`, then `0x00 0x00` | Constant **CERTAIN** apart from `pl[3]`; meaning **UNKNOWN** except `pl[3]` |
-| `pl[3]` | **Focus control mode.** `0x83` = focus is driven by the body (AF); `0x81` = manual focus by wire, the lens follows its own focus ring (§3.5). A lens switches only while focus is at rest and nothing is pending. **Both values have now been seen**: `0x83` throughout the earlier captures, and `0x81` in the first frames of the normal loop on a Sony a9 II | **POSSIBLE** |
+| `pl[3]` | **Focus control mode.** `0x83` = focus is driven by the body (AF); `0x81` = manual focus by wire, the lens follows its own focus ring (§3.5). A lens switches only while focus is at rest and nothing is pending. **Both values have now been seen**: `0x83` throughout the earlier captures, `0x81` in the first frames of the normal loop on a Sony a9 II, and on a Sony A6000 `0x83` for whole sessions in AF and `0x81` for whole sessions in MF | AF/MF values **CERTAIN on the wire** (A6000); the rest **POSSIBLE** |
 | `pl[6]` | Constant within a session; `0x3B`, `0x28`, `0x21`, `0x18` observed | **UNKNOWN** |
 | `pl[7]` | `0x1F` or `0x00` depending on the device class | **UNKNOWN** |
-| `pl[10]` | Body state code. `0x09` while idle; `0x40`, `0x41` alongside focus-position records; `0x48` alongside scan records; `0x08`, `0x00`, `0x01` otherwise | A state code **PROBABLE**; individual states **UNKNOWN** |
+| `pl[10]` | Body state code. `0x09` while idle; `0x40`, `0x41` alongside focus-position records; `0x48` alongside scan records; `0x08`, `0x00`, `0x01` otherwise. A Sony A6000 sends `0x31`, and `0x71` from the Scan that starts an AF search to the search's end ([message 0x04](msg_0x04.md)) | A state code **PROBABLE**; individual states **UNKNOWN** |
 | `pl[8..9]`, `pl[11..12]` | Zero in every frame observed | **UNKNOWN** |
 
 ### 2.3 Record table
@@ -82,6 +82,7 @@ skip exactly 13 bytes to reach the records.
 | --- | --- | --- | --- | --- |
 | **`0x1C`** | 1 B | **Stop** | Stop focus motion | Size **CERTAIN**; meaning **PROBABLE** |
 | **`0x1D`** | 5 B | **Move** | Move focus to a position | Size **CERTAIN**; meaning **PROBABLE** |
+| **`0x1E`** | 5 B | **Zoom** | Not focus: drive a power zoom, `1E dir speed` ([power zoom](power_zoom.md)) | **CERTAIN on the wire** |
 | **`0x1F`** | 14 B | **Scan** | Sweep focus across a window at a controlled speed | Size **CERTAIN**; meaning **PROBABLE** |
 | **`0x3C`** | 8 B | **Drive** | Run focus toward one end at a given speed | **PROBABLE** |
 | **`0x22`** | 3 B | **Position → distance query** | Answer with the distance code of the position in `rec[1..2]` | **PROBABLE** |
@@ -106,12 +107,18 @@ instructions. The safe bound is `min(len, bytes received)`.
 | --- | --- | --- | --- |
 | 13 | 22 | — | nothing to do |
 | 14 | 23 | `0x1C` | stop |
+| 16 | 25 | `0x2F` | row index only, ending an AF search |
 | 17 | 26 | `0x2F` + `0x1C` | row index, then stop |
 | 18 | 27 | `0x1D` | move to a position |
+| 18 | 27 | `0x1E` | zoom ([power zoom](power_zoom.md)) |
+| 21 | 30 | `0x2F` + `0x1D` | row index, then move: the final Move of an AF search |
+| 22 | 31 | `0x1E` + `0x2F` + `0x1C` | zoom, and stop the Scan the zoom interrupted |
+| 27 | 36 | `0x1F` | scan (the second Scan of an AF search, without a row index) |
 | 30 | 39 | `0x2F` + `0x1F` | row index, then scan |
 | 21 | 30 | `0x3C` | drive (length implied by the record size; not yet observed) |
 
-The first five are CERTAIN (observed on the wire or in stored frames). **A lens that accepts only
+All but the last are CERTAIN (observed on the wire or in stored frames). The 16-, 21-, 22- and
+27-byte forms and the `0x1E` form are from a Sony A6000 with a SELP1650. **A lens that accepts only
 the 22-byte frame never sees a focus instruction.**
 
 ### 2.5 The distance code
@@ -350,8 +357,17 @@ F0 16 00 01 9C 04 | 00 00 19 81 00 00 28 00 00 00 08 00 00 | 81 01 55
 The same session also issued Move records, which are body-driven focus, so **the mode is not fixed
 for a session** — the body changes it, and the focus-mode control is the obvious cause.
 
-What a lens is required to do on receiving `0x81` is **UNKNOWN**, and untested: the device these
-frames were captured on has no focus ring of its own to follow.
+**A Sony A6000 sends `0x81` for the whole session in MF** (and `0x83` for the whole session in AF),
+with `pl[6]` = `0x3B` and `pl[10]` = `0x31`; the standing frames differ in nothing else. With a
+SELP1650 attached, the control ring then focuses; in AF it zooms instead
+([power zoom](power_zoom.md#3-the-lens-zooms-itself-rocker-and-ring)). **CERTAIN on the wire.**
+
+**A lens does follow its ring under `0x81`.** A non-Sony body that holds `0x81` while idle drives the
+SELP1650's focus from its ring. To move focus itself it switches to `0x83`, sends Move and Stop
+records, waits for the lens to come to rest, and returns to `0x81`; the lens follows its ring again
+afterwards. **CERTAIN** for the SELP1650. How a lens treats a focus record received under `0x81`
+is still **UNKNOWN**. A zoom record `0x1E` is obeyed under `0x81`
+([power zoom](power_zoom.md#44-with-0x04-pl3--0x81)).
 
 ---
 
@@ -429,6 +445,25 @@ Rules:
 The reply is the lens's explicit "done". The motion status in §4.1 carries the same information
 implicitly, because `pl[0]` returns to `0x82` once the lens is at rest.
 
+#### On the wire: a Sony SELP1650 on an A6000
+
+Fifteen AF searches across four sessions. Each starts with a Scan (`2F` + `1F`), usually followed
+by a second Scan (`1F`), and ends with a Stop (`2F 00 00 1C`), a final Move (`2F 00 00 1D …`) or a
+bare `2F 00 00`:
+
+- **Stop `1C` → `1C 01`** in the next frame's 0x06, with `pl[0]` back to `0x82`. Focus still
+  drifts for one or two frames afterwards (tens of counts).
+- **Move `1D` → `1D 00`**, with `pl[0] = 0x82`, two frames **before** `pl[20..21]` reaches the
+  target: in both final Moves seen, the reply came with the lens still about 1100 counts away, and
+  it arrived within 20 counts two frames later.
+- **Scan `1F` → no reply.** None of the 15 Scans was followed by `1F 00`. The lens signals the end
+  of a Scan only through `pl[25]` (§4.3), which is what the body's completion callback is driven by.
+- **Zoom `1E` → `1E 00`**, for every record ([power zoom](power_zoom.md#43-how-the-lens-answers)).
+- **Two replies in one frame** happen: `1C 01 1E 00`, when a zoom record and a Stop arrived
+  together. So "one finished-instruction reply per frame" does not hold for `1E 00`.
+
+**CERTAIN on the wire** for this lens.
+
 ### 4.3 During a Scan: the status byte `pl[25]`
 
 A Scan also steps the status byte `pl[25]` through its phases, one value per frame, each held for
@@ -447,9 +482,16 @@ About five frames after `pl[25]` returns to `0x00`, the reply `0x1F 0x00` follow
 PROBABLE for the `0x10 → 0x20 → 0x30 → 0x00` sequence, which two implementations agree on. POSSIBLE
 for the one-or-two-frame holding and the five-frame delay before the reply.
 
+**On the wire, a Sony SELP1650 on an A6000** (15 Scans): `pl[25]` stays `0x00` for two frames after
+the `0x1F` record, then shows `0x10` for two frames, `0x20` for the whole sweep (up to about 40
+frames), `0x30` for two frames, then `0x00`. **No `1F 00` reply follows.** When the body sends a
+Stop during the sweep, `pl[25]` goes from `0x20` straight to `0x00`, together with the `1C 01` reply.
+So the sequence is **CERTAIN on the wire** for a Sony lens, and the `1F 00` reply is not something a
+body can rely on.
+
 #### How the body reads `pl[25]`
 
-Read from body firmware; not confirmed on the wire.
+Read from body firmware. The lens side of it is now seen on the wire (above).
 
 **Decoding.**
 - The body reads only **bits 4–6**: phase = `(pl[25] >> 4) & 7`.
@@ -561,6 +603,7 @@ telling the body that focus never moves and its distance is unknown.
 - The exact definition of the defocus unit, and what the `0x2E` query returns for operand 0.
 - Which body state calls for the gentler motion profile.
 - What 0x06 `pl[2..3]` is (see [message 0x06](msg_0x06.md)), and what the body does with it.
-- The meaning of the 0x04 header fields `pl[6]`, `pl[7]` and `pl[10]`, and whether any body sends
-  `pl[3] = 0x81`.
+- The meaning of the 0x04 header fields `pl[6]`, `pl[7]` and `pl[10]`. (`pl[3] = 0x81` is sent:
+  by the A6000 for whole sessions in MF.)
+- How a lens treats a Move received under `pl[3] = 0x81`.
 - Which 0x05 `pl[62]` value corresponds to which switch position.

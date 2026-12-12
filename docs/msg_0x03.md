@@ -12,6 +12,12 @@ is frame 3 of the four-frame 60 Hz loop, sent after the lens has already reporte
 natives and 20 to the Viltrox EF adapter; a Sony a9 II sends 20 bytes to a TECHART LM-EA9. Two
 bodies, two adapters, the same rule.
 
+**A native gets the 20-byte form too, during an AF search.** The A6000 sends the 20-byte form to
+the SELP1650 from the frame after a [0x04](msg_0x04.md) carrying `2F` + Scan (`1F`) until the frame
+after a 0x04 carrying `2F 00 00` (alone, or followed by Stop `1C` or Move `1D`). In between, the
+row-index tail is missing from 0x03. Seen in every one of 15 AF searches across four sessions.
+**CERTAIN on the wire** (A6000 + SELP1650).
+
 `pl` is the payload: `pl[n]` is payload byte `n`, i.e. absolute frame offset `n + 6`. Ranges
 `pl[a..b]` are inclusive of both ends: `pl[a]` through `pl[b]`, length `b - a + 1`.
 
@@ -41,8 +47,8 @@ adapter form drops is the `2F` + index tail at `pl[20..22]`, nothing else.
 | `pl[3..4]`, `pl[5..6]` | **u16 LE pair, both [aperture values](aperture_value.md).** `pl[5..6]` is the aperture the body is asking for. `pl[3..4]` is `0x1000` = 4096 = f/1.0 in the first frame of a session and equal to `pl[5..6]` in every frame after it. `pl[3..4]` is the body's iris drive target; `pl[5..6]` is a second target that the body updates only in one exposure-control state and otherwise holds. [Below](#where-the-body-takes-the-aperture-pair-from) | Both are apertures **CERTAIN**; sources **CERTAIN on the a7C II firmware**; what the exposure state means **UNKNOWN** |
 | `pl[7]` | `0x94` at start of session, `0x1C` thereafter. Holds on both bodies. **Bit 7 selects the live aperture field**: set → `pl[5..6]`, clear → `pl[3..4]`. Bits 2, 3 and 4 are three further exposure-control flags, meaning UNKNOWN | Bit 7 **CERTAIN on the a7C II firmware**; other bits UNKNOWN |
 | `pl[10]`, `pl[11]` | **Body cycle**: `pl[10]` is the cycle length N in frames, `pl[11]` the frame within it, 0…N−1. The lens follows it in [message 0x06](msg_0x06.md) `pl[23]`. | **PROBABLE** |
-| `pl[12]` | 0 or 1 | UNKNOWN |
-| `pl[15]` | `02` or `03` | UNKNOWN |
+| `pl[12]` | 0 or 1, **flipping every frame** on the A6000: equal to `pl[11]` when the cycle length `pl[10]` is 2, and alternating while `pl[11]` stays 0 when `pl[10]` is 1 | Every-frame flip **CERTAIN on the wire** (A6000, about 6000 frames); meaning **UNKNOWN** |
+| `pl[15]` | **SteadyShot (optical stabiliser) setting**: `02` = Off, `03` = On. [Below](#pl15-steadyshot) | **CERTAIN on the wire** (A6000 + SELP1650) |
 | `pl[20]` | `0x2F` constant on natives — an instruction tag rather than an arbitrary constant, see below | PROBABLE |
 | `pl[21..22]` | **Table row index pair** — same value space as message 0x05's `pl[77..78]` (`0x15 0x16 0x17`) | **CERTAIN**: the lens echoes it two cycles later, see below |
 
@@ -104,6 +110,23 @@ aperture, so captures cannot yet tell those apart. The exposure aperture of a ca
 
 `pl[14..15]` of [message 0x04](msg_0x04.md) is a focus target on a different scale whose numeric
 range overlaps this one; the two are not interchangeable.
+
+## `pl[15]`: SteadyShot
+
+`pl[15]` carries the body's **SteadyShot** menu setting: `02` = Off, `03` = On. Sony A6000 with a
+SELP1650 (an OSS lens):
+
+| Session | `pl[15]` |
+| --- | --- |
+| Power-up with SteadyShot On | `03` in 249 of 249 frames, the first (20-byte) 0x03 of the session included |
+| SteadyShot Off | `02` in 303 of 303 frames |
+| SteadyShot switched Off → On in the menu during the session | one change, `02` → `03`, at the moment of the switch |
+
+Nothing else in 0x03, 0x04, 0x05 or 0x06 changed between the On and Off sessions, so the lens
+sends no stabiliser state back, at least not on this lens. **CERTAIN on the wire.**
+
+That the lens actually stops stabilising on `02` follows from the menu setting and has not been
+measured. **PROBABLE.**
 
 ## The tail is bound to the table-transfer mechanism
 
@@ -173,6 +196,7 @@ SEL55210 @210, with `pl[80]` already set from the lookup.
 - `pl[0..1]`: body-side value, purpose UNKNOWN.
 - `pl[7]` bits 2–4, and why bit 7 clears and bit 3 sets after the first frame. UNKNOWN.
 - Which exposure state updates `pl[5..6]`, and whether the live field follows the user's aperture setting in stills live view.
-- `pl[12]`, `pl[15]`: two-valued fields, meaning UNKNOWN.
+- `pl[12]`: flips every frame on the A6000; meaning UNKNOWN.
+- `pl[15]`: whether other values than `02`/`03` exist (other stabiliser modes, or bodies with IBIS).
 - `pl[2]`, `pl[8..9]`, `pl[13..14]`, `pl[16..19]`: not yet assigned a meaning.
 - How the body chooses which rows to request.

@@ -54,7 +54,7 @@ Ten contacts. Pins numbered left to right looking at a lens from the rear:
 | 1 | `LENS_GND` | Motor ground | CERTAIN |
 | 2 | `LENS_POWER` | Motor power — 5.0 V or unregulated Vbat (7.4 V nominal). Which one is negotiated somehow. | CERTAIN (mechanism UNKNOWN) |
 | 3 | `LOGIC_GND` | Logic ground | CERTAIN |
-| 4 | `BODY_VD_LENS` | Body→lens. Normally high, pulses low at low duty cycle at **60 Hz**. | CERTAIN (purpose PROBABLE: vertical-drive / frame sync — the main loop runs at this rate) |
+| 4 | `BODY_VD_LENS` | Body→lens. Normally high, pulses low at low duty cycle at **60 Hz**. Measured on an A6000: **63.0 µs low, period 16.687 ms (59.94 Hz)**. | CERTAIN (purpose PROBABLE: vertical-drive / frame sync — the main loop runs at this rate) |
 | 5 | `LOGIC_VCC` | 3.15 V logic supply; all data lines are 3.15 V logic | CERTAIN |
 | 6 | `LENS_CS_BODY` | Chip select, lens→body. High while `RXD` transfers. | CERTAIN |
 | 7 | `RXD` | Serial data lens→body. At power-off the body waits for it to go low ([0x16](docs/msg_0x16.md)) | CERTAIN |
@@ -128,7 +128,8 @@ B->L 0x0A  (16 B)  ->  L->B 0x0A  (16 B)
 ```
 
 The gap between the `0x0C` and `0x0B` exchanges (~143 ms → ~164 ms) is the baud-rate switch. The `0x10` reply is separated from its request by a long delay
-(169 ms → 1504 ms on the SELP1650) — the lens is presumably initialising hardware. PROBABLE.
+(169 ms → 1504 ms on the SELP1650, 617 ms in a later A6000 capture) — the lens is presumably
+initialising hardware. PROBABLE.
 
 ### Later bodies request more, in the same order
 
@@ -233,6 +234,17 @@ Two more conditions surround the message exchange:
 | Both conditions | **CERTAIN on the a7S III firmware** |
 | Pin-handshake timing (about 2 s, if the timer unit is the microsecond the 5000 / 1000 values suggest) | **PROBABLE** |
 
+**The lens side of the power-on pin handshake**, measured on a SELP1650 driven by a non-Sony body
+(the lines are `RXD`, `LENS_CS_BODY` and `BODY_CS_LENS`; `TXD` and `BODY_VD_LENS` play no part):
+
+1. About **34 ms** after power-on, the lens pulls `RXD` low, then raises `LENS_CS_BODY`: ready.
+2. The body raises `BODY_CS_LENS`; the lens releases `RXD` high, about 2.3 ms later.
+3. The body drops `BODY_CS_LENS`; the lens drops `LENS_CS_BODY`.
+
+Then the first 0x01 exchange follows at 750 kbaud. In the handshake for the 0x0C speed change the
+lens simply follows: `LENS_CS_BODY` rises after `BODY_CS_LENS` rises and falls after it falls. Holding
+`BODY_CS_LENS` high for at least 5 ms, as Sony bodies do, works. CERTAIN for this lens.
+
 `0x0A` remains the last exchange on both bodies, and answering it is what starts the normal loop.
 After it, the a9 II sends **no further init-class request** for the rest of the session.
 
@@ -247,9 +259,9 @@ Four frames per cycle, **lens first**, one shared `seq`, period ≈ 16.7 ms — 
 | Order | Dir | ID | Length (payload) |
 | --- | --- | --- | --- |
 | 1 | L→B | **0x05** | 96 B, or 108 B in the [117-byte frame variant](docs/msg_0x05.md#two-payload-sizes) |
-| 2 | L→B | **0x06** | 39 B |
-| 3 | B→L | **0x03** | 23 B native / 20 B to the Viltrox adapter |
-| 4 | B→L | **0x04** | 13 B |
+| 2 | L→B | **0x06** | 39 B, plus 2 B per reply message after it |
+| 3 | B→L | **0x03** | 23 B native / 20 B to the Viltrox adapter, and to a native during an AF search |
+| 4 | B→L | **0x04** | 13 B, more with records |
 
 CERTAIN — this ordering holds for every cycle ever observed.
 
@@ -276,7 +288,7 @@ PROBABLE, and worth remembering before assuming a fixed layout.
 | --- | --- | --- | --- |
 | **[0x01](docs/msg_0x01.md)** | both | init | capability bitmap |
 | **[0x03](docs/msg_0x03.md)** | B→L | normal | body status / command, per frame |
-| **[0x04](docs/msg_0x04.md)** | B→L | normal | body state and focus command, per frame |
+| **[0x04](docs/msg_0x04.md)** | B→L | normal | body state and focus / zoom command, per frame |
 | **[0x05](docs/msg_0x05.md)** | L→B | normal | lens status + optical table transfer |
 | **[0x06](docs/msg_0x06.md)** | L→B | normal | focus range, focus position, drive status; replies follow it in the frame |
 | **[0x07](docs/msg_0x07.md)** | both | init | identity and lens ID |
@@ -317,6 +329,11 @@ own encoder count. It has its own reference too:
 A lens can also **report or move the aperture**: 0x08 declares an aperture ring, and 0x05
 `pl[17..19]` reports a manually set aperture or a ±1 step of the body's aperture setting:
 [lens control of the aperture](docs/lens_aperture_control.md).
+
+A **power-zoom** lens reports its zoom position in 0x06 `pl[4..5]` and `pl[11..12]`, its zoom rocker
+and ring in 0x05 `pl[65]` and `pl[61]`, and is driven by the 0x04 record `0x1E`; the body's
+**SteadyShot** setting travels in 0x03 `pl[15]`:
+[power zoom](docs/power_zoom.md), [message 0x03](docs/msg_0x03.md#pl15-steadyshot).
 
 Messages **0x04 and 0x06 together form the focus loop**: the body packs focus instructions — move,
 scan, stop, drive — as tagged records into 0x04, and the lens reports its motion and signals
